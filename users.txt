@@ -1,0 +1,4 @@
+# Example user credentials for D&D Monster API
+# Format: username:password (one per line)
+admin:password
+user:secret
