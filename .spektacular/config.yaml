@@ -1,5 +1,5 @@
 command: spektacular
-agent: bob
+agent: claude
 debug:
     enabled: false
 spec:
