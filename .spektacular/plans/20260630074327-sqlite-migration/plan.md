@@ -360,7 +360,7 @@ write-then-read and concurrent-update assertions; `monsters.json` is no longer r
 during normal request serving.
 
 
-#### - [ ] Phase 1.1: Monster store and database foundation
+#### - [x] Phase 1.1: Monster store and database foundation
 
 Introduce the embedded SQLite database and a monster store that reads and writes
 records through it. This phase adds the pure-Go SQLite driver, opens a single
@@ -374,14 +374,14 @@ tests; nothing is wired into the running service yet.
 *Technical detail:* [context.md#phase-11](./context.md#phase-11-monster-store-and-database-foundation)
 
 **Acceptance criteria**:
-- [ ] A monster written to the store can be retrieved and matches every field of what was written.
-- [ ] Looking up a monster by any capitalization of its name returns the same record, as it does today.
-- [ ] Retrieving a monster that does not exist reports "not found" without raising an error.
-- [ ] After an empty database is started, the standard monsters from the existing file are present, and starting again does not duplicate them.
-- [ ] Monsters written to a file-backed database are still present after the database is closed and reopened.
-- [ ] Many simultaneous updates all succeed with no corrupted, partial, or lost records.
+- [x] A monster written to the store can be retrieved and matches every field of what was written.
+- [x] Looking up a monster by any capitalization of its name returns the same record, as it does today.
+- [x] Retrieving a monster that does not exist reports "not found" without raising an error.
+- [x] After an empty database is started, the standard monsters from the existing file are present, and starting again does not duplicate them.
+- [x] Monsters written to a file-backed database are still present after the database is closed and reopened.
+- [x] Many simultaneous updates all succeed with no corrupted, partial, or lost records.
 
-#### - [ ] Phase 1.2: Wire monsters through the API
+#### - [x] Phase 1.2: Wire monsters through the API
 
 Connect the new monster store to the running service so the `/monsters/{name}`
 endpoint is served from SQLite instead of the in-memory map. The application
@@ -394,11 +394,11 @@ responses, status codes, and authentication behavior are unchanged.
 *Technical detail:* [context.md#phase-12](./context.md#phase-12-wire-monsters-through-the-api)
 
 **Acceptance criteria**:
-- [ ] Requesting an existing monster returns the same JSON stat block and 200 status as before the migration.
-- [ ] Requesting an unknown monster returns a 404 with the existing error body.
-- [ ] The database location can be changed by configuration and defaults to `./data.db` when unset.
-- [ ] The service serves monster requests without first loading the entire monster collection into memory.
-- [ ] The monster stat-block file is no longer read while serving requests.
+- [x] Requesting an existing monster returns the same JSON stat block and 200 status as before the migration.
+- [x] Requesting an unknown monster returns a 404 with the existing error body.
+- [x] The database location can be changed by configuration and defaults to `./data.db` when unset.
+- [x] The service serves monster requests without first loading the entire monster collection into memory.
+- [x] The monster stat-block file is no longer read while serving requests.
 
 
 ### Milestone 2: User credentials served from the same database
@@ -417,7 +417,7 @@ validate/create/update and concurrency tests pass; neither `users.txt` nor
 `monsters.json` is read during normal operation, and the full acceptance-criteria
 smoke pass succeeds end to end.
 
-#### - [ ] Phase 2.1: User credential store
+#### - [x] Phase 2.1: User credential store
 
 Add a user credential store backed by the same database, reusing the foundation
 from Milestone 1. This phase creates the user table and provides context-aware
@@ -429,13 +429,13 @@ with its own tests; authentication is not yet switched over to it.
 *Technical detail:* [context.md#phase-21](./context.md#phase-21-user-credential-store)
 
 **Acceptance criteria**:
-- [ ] A credential written to the store validates successfully with the correct username and password.
-- [ ] An incorrect or unknown username/password fails validation without raising an error.
-- [ ] After an empty database is started, the users from the existing credentials file can authenticate, and starting again does not duplicate them.
-- [ ] Credentials written to a file-backed database still validate after the database is closed and reopened.
-- [ ] Many simultaneous credential updates all succeed with no corrupted or lost records.
+- [x] A credential written to the store validates successfully with the correct username and password.
+- [x] An incorrect or unknown username/password fails validation without raising an error.
+- [x] After an empty database is started, the users from the existing credentials file can authenticate, and starting again does not duplicate them.
+- [x] Credentials written to a file-backed database still validate after the database is closed and reopened.
+- [x] Many simultaneous credential updates all succeed with no corrupted or lost records.
 
-#### - [ ] Phase 2.2: Wire authentication to the store
+#### - [x] Phase 2.2: Wire authentication to the store
 
 Switch the authentication middleware to validate against the user store, completing
 the move off flat files. The entry point constructs the user store over the shared
@@ -447,11 +447,11 @@ are rejected — is unchanged.
 *Technical detail:* [context.md#phase-22](./context.md#phase-22-wire-authentication-to-the-store)
 
 **Acceptance criteria**:
-- [ ] Requests with valid credentials are accepted exactly as before the migration.
-- [ ] Requests with missing or invalid credentials are rejected with the existing 401 response.
-- [ ] The credentials file is no longer read while serving requests.
-- [ ] Neither the credentials file nor the monster file is required for the service to run after the database is populated.
-- [ ] A full manual walkthrough of the acceptance criteria against a running service succeeds end to end.
+- [x] Requests with valid credentials are accepted exactly as before the migration.
+- [x] Requests with missing or invalid credentials are rejected with the existing 401 response.
+- [x] The credentials file is no longer read while serving requests.
+- [x] Neither the credentials file nor the monster file is required for the service to run after the database is populated.
+- [x] A full manual walkthrough of the acceptance criteria against a running service succeeds end to end.
 
 ## Open Questions
 
@@ -498,4 +498,163 @@ the Architecture and Data Structures sections and in `research.md`.
 - **End-to-end / process-level automated tests.** No test boots `main` and binds a
   real socket; HTTP behavior is covered by injected-store handler/middleware tests
   and the wiring by store/persistence tests (see § Testing Approach).
+
+## Changelog
+
+### 2026-06-30 — Phase 1.1: Monster store and database foundation
+
+**What was done**: Replaced the `data` package's in-memory global monster map and
+its free `GetMonster`/`InitMonsters` functions with an injected, SQLite-backed
+`Store`. Added the pure-Go `modernc.org/sqlite` driver and a shared `OpenDB` helper
+(WAL journal mode + `busy_timeout`), a `Migrate` step that creates the `monsters`
+table, context-aware `GetMonster`/`CreateMonster`/`UpdateMonster` (JSON blob keyed
+by lowercased name, writes wrapped in transactions), and an idempotent
+seed-if-empty routine that imports `monsters.json` with a hardcoded
+Goblin/Orc/Dragon fallback. Nothing is wired into the running service yet.
+
+**Deviations**: None. Implemented as planned. The plan's one open question —
+whether WAL + `busy_timeout` alone avoids "database is locked" or whether
+`db.SetMaxOpenConns(1)` is needed — was resolved in favour of WAL + busy_timeout:
+the concurrency test (40 goroutines) passes cleanly under `-race` with no lock
+errors, so no connection-limit constraint was added.
+
+**Files changed**:
+- `go.mod` / `go.sum` (added `modernc.org/sqlite` and its transitive deps)
+- `data/db.go` (new — `OpenDB`, driver registration)
+- `data/store.go` (rewritten — `Store`, `NewStore`, `Migrate`, CRUD, seed)
+- `data/store_test.go` (rewritten — isolated `:memory:`/temp-file DBs, `t.Parallel`)
+
+**Discoveries**:
+- The `monsters` table is created by `Store.Migrate(ctx)`, not by `OpenDB` or
+  `NewStore` — callers (and Phase 1.2's `main` wiring) must call `Migrate` before
+  use, then `SeedFromFile`.
+- `GetMonster` not-found contract changed from `(monster, bool)` to
+  `(*models.Monster, error)` returning `(nil, nil)` on no-row; Phase 1.2's handler
+  must map nil→404 and non-nil error→500.
+- `OpenDB` returns the raw shared `*sql.DB` and lives in `data` — Phase 2.1's
+  `auth.Store` should reuse this same handle rather than opening a second one.
+- The module does not build at the module level until Phase 1.2 wires the new
+  `data` API into `handlers` and `main`; `go test ./data/` passes in isolation.
+
+### 2026-06-30 — Phase 1.2: Wire monsters through the API
+
+**What was done**: Wired the monster store into the running service. `handlers`
+now declares a narrow `MonsterStore` interface and exposes
+`NewMonsterHandler(store) http.HandlerFunc` (replacing the free
+`GetMonsterHandler` that read the global map); it threads `r.Context()` into the
+store and maps a store error to 500, a nil monster to 404, and a found monster to
+200. `main` resolves `DATA_DB_PATH` (default `./data.db`), opens the shared DB,
+migrates and seeds the monster table, constructs the store, and injects it into
+the handler behind the existing auth middleware. The old `data.InitMonsters`
+global-init call is gone.
+
+**Deviations**: None. Chose the `NewMonsterHandler(store) http.HandlerFunc`
+closure form (over a handler struct) for minimal surface; both were sanctioned by
+the plan. Auth still uses the legacy `auth.LoadCredentials` until Phase 2.2, as
+planned. Acceptance criteria 1–2 (200 same stat block, 404 body) are verified by
+the reworked handler tests; criteria 3–5 (configurable DB path/default,
+serve-without-loading-all, monster file not read while serving) are satisfied by
+construction but are observational/manual — deferred to the implementation test
+plan and the end-to-end manual smoke pass (Phase 2.2's final criterion), so their
+checkboxes remain unchecked here.
+
+**Files changed**:
+- `handlers/monsters.go` (rewritten — `MonsterStore` interface, `NewMonsterHandler`)
+- `main.go` (DB open + migrate + seed + store injection; `DATA_DB_PATH` config)
+- `handlers/monsters_test.go` (rewritten — in-test `fakeStore`, error/500 path)
+
+**Discoveries**:
+- The handler now serves on-demand per-record reads (`store.GetMonster`), so the
+  full collection is never loaded; `monsters.json` is only touched by
+  `SeedFromFile` at startup on an empty table — both are design guarantees, not
+  asserted by unit tests, so capture them as manual checks in the test plan.
+- The `auth` package is still on the pre-migration API; `gofmt` currently flags
+  `auth/middleware.go` and `auth/middleware_test.go` (pre-existing) — run
+  `gofmt -w` on them while rewriting auth in Phase 2.1/2.2 so module-wide gofmt
+  ends clean.
+
+### 2026-06-30 — Phase 2.1: User credential store
+
+**What was done**: Added a SQLite-backed credential `Store` to the `auth` package
+(`auth/store.go`) over the shared database handle. It provides `Migrate` (creates
+the `users` table), context-aware `ValidateCredentials` (plain-text compare, absent
+user → `(false, nil)`), `CreateUser`/`UpdateUser` (transactional), and an
+idempotent `SeedFromFile` that imports `users.txt` on an empty table using the
+legacy parsing rules (`username:password`, `#` comments, blank lines skipped). The
+store is self-contained with its own tests; authentication is not yet switched
+over to it.
+
+**Deviations**: One ordering deviation. The plan's Phase 2.1 describes *replacing*
+the legacy global `users` map, `LoadCredentials`, and free `ValidateCredentials`.
+Those are still in `auth/credentials.go` and still used by `auth/middleware.go`
+(same package) and `main.go`; removing them now would break the `auth` package
+build and prevent the new store from being tested in isolation. So the new `Store`
+was **added alongside** the legacy code (the method `(*Store).ValidateCredentials`
+and the free `ValidateCredentials` have different signatures and namespaces, so
+they coexist legally), and the legacy global/free functions are removed in Phase
+2.2 when the middleware and `main` are switched to the injected validator. The net
+end-state after 2.2 matches the plan. Also reused `data.OpenDB` for the store's DB
+handle rather than introducing a second opener, per the Phase 1.1 discovery.
+
+**Files changed**:
+- `auth/store.go` (new — `Store`, `NewStore`, `Migrate`, `ValidateCredentials`,
+  `CreateUser`, `UpdateUser`, `SeedFromFile`, `parseCredentialsFile`)
+- `auth/store_test.go` (new — isolated `:memory:`/temp-file DBs, `t.Parallel`)
+- `auth/middleware.go`, `auth/middleware_test.go` (gofmt-only whitespace
+  normalization of the pre-existing formatting drift; no logic change)
+
+**Discoveries**:
+- The legacy credential API and its tests (`auth/credentials_test.go`) are still
+  live and green — **Phase 2.2 must delete** the global `users` map,
+  `LoadCredentials`, and free `ValidateCredentials`, and update/remove
+  `auth/credentials_test.go` accordingly (those tests reference the removed
+  symbols).
+- `auth.NewStore(db)` takes the SAME `*sql.DB` that `data.NewStore` uses — `main`
+  in Phase 2.2 should construct both stores over the one handle from
+  `data.OpenDB`, and call `authStore.Migrate` + `authStore.SeedFromFile("users.txt")`.
+- WAL + busy_timeout again handled 40-way concurrent writes with no lock errors;
+  no `SetMaxOpenConns(1)` needed for users either.
+
+### 2026-06-30 — Phase 2.2: Wire authentication to the store
+
+**What was done**: Switched authentication onto the SQLite credential store,
+completing the move off flat files. `auth/middleware.go` now declares a narrow
+`CredentialValidator` interface and `RequireAuth(validator, handler)` validates
+via `validator.ValidateCredentials(r.Context(), …)`, treating both an error and a
+false result as 401 (unchanged body and `WWW-Authenticate` header). `main`
+constructs `auth.NewStore` over the shared DB handle, migrates and seeds the
+`users` table from `users.txt`, and injects the store into the middleware. The
+legacy `auth/credentials.go` (global `users` map, `LoadCredentials`, free
+`ValidateCredentials`) was deleted.
+
+**Deviations**: None beyond the Phase 2.1 ordering note now resolved — the legacy
+global/free credential code that 2.1 left in place was deleted here, as planned.
+A full end-to-end manual smoke pass was run against the built binary: a fresh DB
+at a custom `DATA_DB_PATH` seeded 10 monsters + 2 users; valid creds → 200 (incl.
+case-insensitive), unknown monster → 404, missing/invalid creds → 401 with the
+`WWW-Authenticate` header. Restarting from a directory with **no**
+`monsters.json`/`users.txt` against the populated DB still served monsters and
+authenticated users with no re-seed — confirming persistence, that the flat files
+are not read while serving, and that they are not required once the DB is
+populated. On the strength of that walkthrough, Phase 1.2's deferred criteria
+(configurable DB path/default, serve-without-loading-all, monster file not read
+while serving) were also marked complete.
+
+**Files changed**:
+- `auth/middleware.go` (rewritten — `CredentialValidator` interface, injected `RequireAuth`)
+- `auth/credentials.go` (deleted — legacy global/file-based credential code)
+- `main.go` (construct + migrate + seed + inject `auth.Store`; legacy loader removed)
+- `auth/middleware_test.go` (reworked — fake `CredentialValidator`)
+- `auth/credentials_test.go` (deleted — its subjects no longer exist; coverage now in `auth/store_test.go`)
+
+**Discoveries**:
+- The service now requires neither `monsters.json` nor `users.txt` for live
+  operation once `data.db` is populated; the flat files are read only by the
+  seed-if-empty path on first run and can be retired by operators (not deleted by
+  this work).
+- Minor untested edge: the specific malformed-credentials-file variants
+  (too-many-colons, empty username/password, empty file, only-comments) are not
+  individually asserted, but they all exercise the same `len(parts) != 2` /
+  empty-field branches in `auth/store.go`'s `parseCredentialsFile` that the
+  existing seed test covers; the legacy parsing behavior is preserved.
 
