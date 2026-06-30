@@ -56,3 +56,39 @@
 
 ## Learnings to carry forward
 - Existing storage files are concretely: monsters.json and users.txt.
+
+## Plan-phase decisions (user-confirmed at discovery)
+- Seeding: SEED-FROM-FILES-IF-EMPTY. On startup, if a table is empty, import from
+  monsters.json / users.txt (idempotent). Resolves the earlier open question —
+  data carry-over IS in scope, via lazy seed, so AC#1 (data available after restart)
+  holds on first run.
+- SQLite driver: modernc.org/sqlite (pure Go, no cgo). Driver name "sqlite".
+- Monster schema: JSON-blob-per-record — monsters(name TEXT PRIMARY KEY, data TEXT).
+  Marshal existing models.Monster; no model change.
+- Concurrency: WAL journal mode + busy_timeout, writes in transactions (confirmed in arch).
+- Store shape (confirmed at architecture): TWO narrow stores sharing one *sql.DB —
+  data.Store (monsters) + auth.Store (users); consumer-side interfaces
+  (handlers.MonsterStore, auth.CredentialValidator); constructors return concrete *Store.
+- DB path config (confirmed): env var DATA_DB_PATH, default ./data.db.
+- Schema/seed DDL lives WITH each owning store (no separate migration package).
+- Phases (final): 1.1 monster store+DB foundation, 1.2 wire monsters to API,
+  2.1 user store, 2.2 wire auth. Dependency chain 1.1->1.2->2.1->2.2.
+- Only genuine open question: modernc.org/sqlite DSN pragma form + whether WAL+busy_timeout
+  alone avoids "database is locked" (may need SetMaxOpenConns(1)); concurrency test is arbiter.
+
+## Codebase reality (must refactor as part of migration)
+- Storage is package-level GLOBALS today: data.monsters map (data/store.go:13),
+  auth.users map (auth/credentials.go:10). These violate the DI convention.
+  Migration => Store structs holding *sql.DB, constructed in main, injected down.
+- Free funcs to convert to ctx-aware methods/interfaces:
+  data.GetMonster (store.go:17), auth.ValidateCredentials (credentials.go:61),
+  RequireAuth (middleware.go:10) calls the free validator and must take an injected one,
+  handlers.GetMonsterHandler (monsters.go:28) calls data.GetMonster w/o ctx.
+- main.go:12-30 is the composition root — add DB open + migrate + seed + store wiring.
+- Tests (data/store_test.go) poke the global map directly (:96) — must move to :memory: + Store.
+- No external deps yet (go.mod has no require block); modernc.org/sqlite is the first.
+
+## Assumptions flagged for implement (STOP if wrong)
+- Create/Update are STORAGE-LAYER only; no new HTTP endpoints (only existing GET is wired).
+- Plain-text passwords retained (no hashing) — like-for-like.
+- Seed source files present at first run; DB path via env var default ./data.db.
